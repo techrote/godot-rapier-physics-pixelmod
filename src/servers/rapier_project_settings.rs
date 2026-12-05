@@ -373,14 +373,14 @@ impl RapierProjectSettings {
         register_setting_ranged(
             FLUID_SMOOTHING_FACTOR,
             Variant::from(2.0),
-            "0.00001,10,0.00001,suffix:%,or_greater",
-            false,
+            "0.00001,10,0.00001,or_greater",
+            true,
         );
         register_setting_ranged(
             FLUID_BOUNDARY_COEFF,
             Variant::from(0.00001),
             "0,10,0.00001,or_greater",
-            false,
+            true,
         );
         register_setting_ranged(
             LENGTH_UNIT,

@@ -1,0 +1,54 @@
+name: Salva creation-time tuning contract
+on:
+  push:
+    branches: [api/fluid-tuning-demo-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tuning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - name: Build test-only native settings observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/servers/rapier_physics_server_extra.rs')
+          s=p.read_text()
+          anchor='            #[func]\n            /// Get interaction groups mask.'
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,Path('pixelmod_bench/tuning_witness/observer.rs').read_text()+'\n'+anchor))
+          PY
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7,test
+          cp -r pixelmod_bench/tuning witness-project
+          cp pixelmod_bench/tuning_witness/witness.gd witness-project/
+          printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://witness.gd" id="1"]\n[node name="Witness" type="Node2D"]\nscript = ExtResource("1")\n' > witness-project/witness.tscn
+          mkdir -p witness-project/addons/godot-rapier2d/bin witness-project/.godot
+          cp target/release/libgodot_rapier.so witness-project/addons/godot-rapier2d/bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so
+          printf '%s\n' res://addons/godot-rapier2d/rapier.gdextension > witness-project/.godot/extension_list.cfg
+      - name: Verify three startup configurations and live immutability
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          for case in '5.0 2.0 0.00001' '5.0 1.5 0.01' '3.0 1.75 0.0'; do
+            read -r radius smoothing coefficient <<< "$case"
+            printf '[physics]\nrapier/fluid/fluid_particle_radius_2d=%s\nrapier/fluid/fluid_smoothing_factor=%s\nrapier/fluid/fluid_boundary_coefficient=%s\n' "$radius" "$smoothing" "$coefficient" > witness-project/override.cfg
+            log="evidence/$radius-$smoothing.log"
+            "$GODOT4" --headless --fixed-fps 120 --path witness-project res://witness.tscn --quit-after 60 2>&1 | tee "$log"
+            grep -q '^TUNING_RESULT .*"ok":true' "$log"
+            if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' "$log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tuning-evidence
+          path: evidence/
