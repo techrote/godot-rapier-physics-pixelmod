@@ -311,3 +311,8 @@ Godot Plugin Updater (https://github.com/myyk/godot-plugin-updater)
    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
    SOFTWARE.
 
+
+
+Salva (https://github.com/dimforge/salva)
+    Modified boundary source: https://github.com/techrote/salvaformance at bf9d35f009b72812d297782a65563fca4df71c71.
+    Apache License, Version 2.0; see LICENSE-salva in the evaluation archive.

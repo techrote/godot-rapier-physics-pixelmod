@@ -1,0 +1,63 @@
+name: CyberSand 0.35.2 fluid-budget evaluation
+on:
+  push:
+    branches: [pixelmod/0.35-thread-budget-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-and-soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pixelmod-0352-${{ matrix.os }}
+          run-id: 47552131916
+          github-token: ${{ github.token }}
+          path: original
+      - name: Reuse exact earlier dependency lock
+        shell: pwsh
+        run: |
+          $p = Get-Content original/provenance.json -Raw | ConvertFrom-Json
+          if ($p.addon_revision -ne 'e28c4acb728e79eedd84bdbf288fd83f2d6cc9b2' -or $p.salva_revision -ne 'bf9d35f009b72812d297782a65563fca4df71c71') { throw 'original source mismatch' }
+          if ((Get-FileHash -Algorithm SHA256 original/Cargo.lock).Hash.ToLowerInvariant() -ne $p.cargo_lock_sha256) { throw 'lock mismatch' }
+          Copy-Item original/Cargo.lock Cargo.lock -Force
+          rustup toolchain install 1.100.1 --profile minimal
+      - name: Build instrumented evaluation binary
+        shell: pwsh
+        run: ./scripts/build_pixelmod.ps1 -Profiling -UseExistingLock
+      - name: Exact-source 0/1/2/4 worker budget soak
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Get-Content pixelmod-artifact/provenance.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash -Algorithm SHA256 "pixelmod-artifact/$($p.binary)").Hash.ToLowerInvariant() -ne $p.sha256) { throw 'binary mismatch' }
+          $bin='pixelmod_thread_budget/addons/godot-rapier2d/bin'
+          New-Item -ItemType Directory -Force $bin,pixelmod_thread_budget/.godot,pixelmod-artifact/evidence | Out-Null
+          Copy-Item "pixelmod-artifact/$($p.binary)" $bin
+          'res://addons/godot-rapier2d/rapier.gdextension' | Set-Content -Encoding ascii pixelmod_thread_budget/.godot/extension_list.cfg
+          $godot=$env:GODOT4
+          if ($IsWindows -and $godot -match '^/([a-zA-Z])/(.*)$') { $godot=$Matches[1]+':/'+$Matches[2] }
+          $env:RAYON_NUM_THREADS='7'
+          foreach ($count in 0,1,2,4) {
+            "[physics]`nrapier/fluid/thread_count=$count" | Set-Content -Encoding ascii pixelmod_thread_budget/override.cfg
+            $log="pixelmod-artifact/evidence/soak-$count.log"
+            & $godot --headless --fixed-fps 120 --path pixelmod_thread_budget --quit-after 1600 -- expected=$count steps=1200 2>&1 | Tee-Object $log
+            if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet $log -Pattern '^BUDGET_RESULT ')) { throw "soak failed for $count" }
+            if (Select-String -Quiet $log -Pattern 'BUDGET_FAIL|SCRIPT ERROR|Parse Error|Failed to load') { throw "runtime failure for $count" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixelmod-0352-worker-budget-${{ matrix.os }}
+          path: pixelmod-artifact/
+          if-no-files-found: error

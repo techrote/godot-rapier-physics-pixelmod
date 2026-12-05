@@ -1,23 +1,26 @@
 param(
-    [string]$OutputDirectory = "pixelmod-artifact"
+    [string]$OutputDirectory = "pixelmod-artifact",
+    [switch]$Profiling,
+    [switch]$UseExistingLock
 )
 $ErrorActionPreference = "Stop"
 $features = "single-dim2,serde-serialize,parallel,register-docs,api-4-7"
+if ($Profiling) { $features += ",profiling" }
 $salva = "bf9d35f009b72812d297782a65563fca4df71c71"
 function Invoke-Checked([scriptblock]$Command) {
     & $Command
     if ($LASTEXITCODE -ne 0) { throw "Native command failed: $LASTEXITCODE" }
 }
-Invoke-Checked { cargo update -p salva2d }
+if (-not $UseExistingLock) { Invoke-Checked { cargo +1.100.1 update -p salva2d } }
 # Confirm the actual resolved crate, not just the requested patch.
-$metadataText = cargo metadata --locked --format-version 1 --no-default-features --features $features
+$metadataText = cargo +1.100.1 metadata --locked --format-version 1 --no-default-features --features $features
 if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed" }
 $metadata = ($metadataText -join "`n") | ConvertFrom-Json
 $salvaPackages = @($metadata.packages | Where-Object { $_.name -eq "salva2d" })
 if ($salvaPackages.Count -ne 1 -or $salvaPackages[0].version -ne "0.10.0" -or $salvaPackages[0].source -cne "git+https://github.com/techrote/salvaformance?rev=$salva#$salva") {
     throw "Wrong Salva package source: $($salvaPackages | Select-Object name,version,source | ConvertTo-Json -Compress)"
 }
-Invoke-Checked { cargo build --locked --release --features $features }
+Invoke-Checked { cargo +1.100.1 build --locked --release --features $features }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 if ($IsWindows -or $env:OS -eq "Windows_NT") {
     $source = "target/release/godot_rapier.dll"
@@ -43,8 +46,8 @@ $manifest = [ordered]@{
     salva_version = "0.10.0"
     salva_source = $salvaPackages[0].source
     features = $features
-    rustc = (rustc -Vv) -join "`n"
-    cargo = (cargo -V) -join "`n"
+    rustc = (rustc +1.100.1 -Vv) -join "`n"
+    cargo = (cargo +1.100.1 -V) -join "`n"
     runner_os = $env:RUNNER_OS
     binary = $name
     sha256 = $hash
@@ -52,4 +55,6 @@ $manifest = [ordered]@{
 }
 $manifest | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $OutputDirectory "provenance.json")
 Copy-Item LICENSE (Join-Path $OutputDirectory "LICENSE-godot-rapier") -Force
+Copy-Item THIRDPARTY.txt $OutputDirectory -Force
+Copy-Item docs/perf/LICENSE-salva (Join-Path $OutputDirectory "LICENSE-salva") -Force
 Write-Host "Evaluation binary SHA256: $hash"

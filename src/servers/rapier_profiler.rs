@@ -28,6 +28,8 @@ pub enum Gauge {
     TotalBodies,
     ContactForceEvents,
     ContactForceColliders,
+    FluidWorkers,
+    RigidWorkers,
 }
 
 #[cfg(feature = "profiling")]
@@ -54,7 +56,7 @@ mod enabled {
         (Span::FlushDispatch, "rapier/flush_dispatch_ms"),
         (Span::FlushCall, "rapier/flush_call_ms"),
     ];
-    const GAUGES: [(Gauge, &str); 4] = [
+    const GAUGES: [(Gauge, &str); 6] = [
         (Gauge::ActiveBodies, "rapier/active_bodies"),
         (Gauge::TotalBodies, "rapier/total_bodies"),
         (Gauge::ContactForceEvents, "rapier/contact_force_events"),
@@ -62,6 +64,8 @@ mod enabled {
             Gauge::ContactForceColliders,
             "rapier/contact_force_colliders",
         ),
+        (Gauge::FluidWorkers, "rapier/fluid_workers"),
+        (Gauge::RigidWorkers, "rapier/rigid_workers"),
     ];
 
     struct Accum {

@@ -692,6 +692,8 @@ impl RapierSpace {
             boundary_coef: RapierProjectSettings::get_fluid_boundary_coef() as real,
             #[cfg(feature = "parallel")]
             thread_count: RapierProjectSettings::get_num_threads(),
+            #[cfg(feature = "parallel")]
+            fluid_thread_count: RapierProjectSettings::get_fluid_thread_count(),
         }
     }
 
@@ -738,6 +740,8 @@ impl RapierSpace {
             boundary_coef: RapierProjectSettings::get_fluid_boundary_coef() as real,
             #[cfg(feature = "parallel")]
             thread_count: RapierProjectSettings::get_num_threads(),
+            #[cfg(feature = "parallel")]
+            fluid_thread_count: RapierProjectSettings::get_fluid_thread_count(),
         };
         let physics_objects = import.world;
         // if import causes space to get a new id, we have to destroy the world associated with the old space

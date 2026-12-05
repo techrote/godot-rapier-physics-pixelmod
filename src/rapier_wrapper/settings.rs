@@ -9,6 +9,8 @@ pub struct WorldSettings {
     pub boundary_coef: Real,
     #[cfg(feature = "parallel")]
     pub thread_count: usize,
+    #[cfg(feature = "parallel")]
+    pub fluid_thread_count: usize,
 }
 pub struct SimulationSettings {
     /// The timestep length (default: `1.0 / 60.0`)
