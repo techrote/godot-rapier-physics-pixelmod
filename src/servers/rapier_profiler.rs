@@ -43,7 +43,7 @@ mod enabled {
 
     use super::*;
 
-    const SPANS: [(Span, &str); 12] = [
+    const SPANS: [(Span, &str); 11] = [
         (Span::Step, "rapier/step_ms"),
         (Span::Solver, "rapier/solver_ms"),
         (Span::ActiveSync, "rapier/active_sync_ms"),
