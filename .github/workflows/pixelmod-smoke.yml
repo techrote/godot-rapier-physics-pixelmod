@@ -1,0 +1,51 @@
+name: Godot v0.35.2 isolated runtime smoke
+on:
+  push:
+    branches: [pixelmod/smoke-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pixelmod-0352-${{ matrix.os }}
+          run-id: 47552131916
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Load exact evaluation binary and exercise mixed rigid/fluid smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $p = Get-Content candidate/provenance.json -Raw | ConvertFrom-Json
+          if ($p.addon_revision -ne 'e28c4acb728e79eedd84bdbf288fd83f2d6cc9b2' -or $p.salva_revision -ne 'bf9d35f009b72812d297782a65563fca4df71c71') { throw 'source mismatch' }
+          if ((Get-FileHash -Algorithm SHA256 "candidate/$($p.binary)").Hash.ToLowerInvariant() -ne $p.sha256) { throw 'hash mismatch' }
+          $bin = "pixelmod_bench/addons/godot-rapier2d/bin"
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          Copy-Item "candidate/$($p.binary)" $bin
+          New-Item -ItemType Directory -Force pixelmod_bench/.godot | Out-Null
+          'res://addons/godot-rapier2d/rapier.gdextension' | Set-Content -Encoding ascii pixelmod_bench/.godot/extension_list.cfg
+          $env:RAYON_NUM_THREADS = "4"
+          $godot = $env:GODOT4
+          if (-not $godot) { $godot = "godot" }
+          if ($IsWindows -and $godot -match "^/([a-zA-Z])/(.*)$") { $godot = $Matches[1] + ":/" + $Matches[2] }
+          & $godot --headless --fixed-fps 60 --path pixelmod_bench --quit-after 600 -- mode=large particles=1000 warmup=60 steps=200 smoke=1 2>&1 | Tee-Object smoke.log
+          if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path smoke.log -Pattern '^BENCH_RESULT ')) { throw 'Godot smoke failed' }
+          if (Select-String -Quiet -Path smoke.log -Pattern 'SCRIPT ERROR|BENCH_FAIL|Parse Error|Failed to load') { throw 'Godot script/load error' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-smoke-${{ matrix.os }}
+          path: smoke.log
