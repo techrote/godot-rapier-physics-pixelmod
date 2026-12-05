@@ -78,4 +78,4 @@ license-file = "LICENSE"
 
 # Experimental CyberSand evaluation build: exact Salva 0.10.0 source.
 [patch.crates-io]
-salva2d = { git = "https://github.com/techrote/salvaformance", rev = "4e67e1bd9a5afaf3ddfa470292236abc7a027446" }
+salva2d = { git = "https://github.com/techrote/salvaformance", rev = "bf9d35f009b72812d297782a65563fca4df71c71" }

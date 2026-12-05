@@ -3,7 +3,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $features = "single-dim2,serde-serialize,parallel,register-docs,api-4-7"
-$salva = "4e67e1bd9a5afaf3ddfa470292236abc7a027446"
+$salva = "bf9d35f009b72812d297782a65563fca4df71c71"
 function Invoke-Checked([scriptblock]$Command) {
     & $Command
     if ($LASTEXITCODE -ne 0) { throw "Native command failed: $LASTEXITCODE" }
@@ -13,9 +13,9 @@ Invoke-Checked { cargo update -p salva2d }
 $metadataText = cargo metadata --locked --format-version 1 --no-default-features --features $features
 if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed" }
 $metadata = ($metadataText -join "`n") | ConvertFrom-Json
-$matches = @($metadata.packages | Where-Object { $_.name -eq "salva2d" })
-if ($matches.Count -ne 1 -or $matches[0].version -ne "0.10.0" -or $matches[0].source -notmatch ("^git\\+https://github\\.com/techrote/salvaformance.*#" + $salva + "$")) {
-    throw "Wrong Salva package source: $($matches | ConvertTo-Json -Compress)"
+$salvaPackages = @($metadata.packages | Where-Object { $_.name -eq "salva2d" })
+if ($salvaPackages.Count -ne 1 -or $salvaPackages[0].version -ne "0.10.0" -or $salvaPackages[0].source -cne "git+https://github.com/techrote/salvaformance?rev=$salva#$salva") {
+    throw "Wrong Salva package source: $($salvaPackages | Select-Object name,version,source | ConvertTo-Json -Compress)"
 }
 Invoke-Checked { cargo build --locked --release --features $features }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
@@ -41,7 +41,7 @@ $manifest = [ordered]@{
     addon_base = "172c66f5a88bf1164c2b8cf2d775ed889edefd75"
     salva_revision = $salva
     salva_version = "0.10.0"
-    salva_source = $matches[0].source
+    salva_source = $salvaPackages[0].source
     features = $features
     rustc = (rustc -Vv) -join "`n"
     cargo = (cargo -V) -join "`n"

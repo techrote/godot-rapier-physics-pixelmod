@@ -3,7 +3,7 @@
 **EXPERIMENTAL / HOLD.** Not a production runtime replacement, not upstream-ready.
 
 - Godot-Rapier base: 172c66f5a88bf1164c2b8cf2d775ed889edefd75 (v0.35.2).
-- Salva 0.10.0: 4e67e1bd9a5afaf3ddfa470292236abc7a027446, combined flattened dispatch and dynamic-only noninteracting boundary skip. No profiling or experimental behaviour switches.
+- Salva 0.10.0: bf9d35f009b72812d297782a65563fca4df71c71, combined flattened dispatch and dynamic-only noninteracting boundary skip. No profiling or experimental behaviour switches.
 - Build using PowerShell 7 and the repository Rust toolchain: `./scripts/build_pixelmod.ps1`.
 - Cargo updates only the patched Salva package resolution, validates the git commit and version, and compiles with the official 2D MSVC feature set. The resulting artifact contains the binary, exact resolved Cargo.lock, SHA256SUMS and provenance.json.
 - Install the Windows DLL only into an isolated test copy using its packaged filename under addons/godot-rapier2d/bin. Preserve the stock DLL for A/B. Do not modify the CyberSand production pin.
