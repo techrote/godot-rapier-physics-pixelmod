@@ -1,0 +1,55 @@
+param(
+    [string]$OutputDirectory = "pixelmod-artifact"
+)
+$ErrorActionPreference = "Stop"
+$features = "single-dim2,serde-serialize,parallel,register-docs,api-4-7"
+$salva = "4e67e1bd9a5afaf3ddfa470292236abc7a027446"
+function Invoke-Checked([scriptblock]$Command) {
+    & $Command
+    if ($LASTEXITCODE -ne 0) { throw "Native command failed: $LASTEXITCODE" }
+}
+Invoke-Checked { cargo update -p salva2d }
+# Confirm the actual resolved crate, not just the requested patch.
+$metadataText = cargo metadata --locked --format-version 1 --no-default-features --features $features
+if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed" }
+$metadata = ($metadataText -join "`n") | ConvertFrom-Json
+$matches = @($metadata.packages | Where-Object { $_.name -eq "salva2d" })
+if ($matches.Count -ne 1 -or $matches[0].version -ne "0.10.0" -or $matches[0].source -notmatch ("^git\\+https://github\\.com/techrote/salvaformance.*#" + $salva + "$")) {
+    throw "Wrong Salva package source: $($matches | ConvertTo-Json -Compress)"
+}
+Invoke-Checked { cargo build --locked --release --features $features }
+New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
+if ($IsWindows -or $env:OS -eq "Windows_NT") {
+    $source = "target/release/godot_rapier.dll"
+    $name = "libgodot_rapier.windows.x86_64-pc-windows-msvc.dll"
+} elseif ($IsLinux) {
+    $source = "target/release/libgodot_rapier.so"
+    $name = "libgodot_rapier.linux.x86_64-unknown-linux-gnu.so"
+} else {
+    throw "Unsupported platform"
+}
+$binary = Join-Path $OutputDirectory $name
+Copy-Item $source $binary -Force
+Copy-Item Cargo.lock (Join-Path $OutputDirectory "Cargo.lock") -Force
+$hash = (Get-FileHash -Algorithm SHA256 $binary).Hash.ToLowerInvariant()
+"$hash  $name" | Set-Content -Encoding ascii (Join-Path $OutputDirectory "SHA256SUMS")
+$addon = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Cannot resolve addon source" }
+$manifest = [ordered]@{
+    status = "EXPERIMENTAL / HOLD - owner evaluation only"
+    addon_revision = $addon
+    addon_base = "172c66f5a88bf1164c2b8cf2d775ed889edefd75"
+    salva_revision = $salva
+    salva_version = "0.10.0"
+    salva_source = $matches[0].source
+    features = $features
+    rustc = (rustc -Vv) -join "`n"
+    cargo = (cargo -V) -join "`n"
+    runner_os = $env:RUNNER_OS
+    binary = $name
+    sha256 = $hash
+    cargo_lock_sha256 = (Get-FileHash -Algorithm SHA256 Cargo.lock).Hash.ToLowerInvariant()
+}
+$manifest | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $OutputDirectory "provenance.json")
+Copy-Item LICENSE (Join-Path $OutputDirectory "LICENSE-godot-rapier") -Force
+Write-Host "Evaluation binary SHA256: $hash"

@@ -1,0 +1,26 @@
+name: Pixelmod v0.35.2 evaluation build
+on:
+  push:
+    branches: [pixelmod/0.35]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned Salva evaluation binary
+        shell: pwsh
+        run: ./scripts/build_pixelmod.ps1
+      - name: Retain exact source provenance and binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixelmod-0352-${{ matrix.os }}
+          path: pixelmod-artifact/
+          if-no-files-found: error
