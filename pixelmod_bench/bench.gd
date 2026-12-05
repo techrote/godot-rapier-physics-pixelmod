@@ -43,7 +43,7 @@ func _ready() -> void:
 	if not smoke and DisplayServer.get_name() == "headless":
 		fail("windowed measurement required")
 		return
-	print("BENCH_ENV ", JSON.stringify({"godot": Engine.get_version_info()["string"], "display": DisplayServer.get_name(), "addon": str(RapierPhysicsServer2D.get_version()), "physics_engine": ProjectSettings.get_setting("physics/2d/physics_engine"), "threads_requested": OS.get_environment("RAYON_NUM_THREADS")}))
+	print("BENCH_ENV ", JSON.stringify({"godot": Engine.get_version_info()["string"], "display": DisplayServer.get_name(), "addon_class_present": ClassDB.class_exists("RapierPhysicsServer2D"), "physics_engine": ProjectSettings.get_setting("physics/2d/physics_engine"), "threads_requested": OS.get_environment("RAYON_NUM_THREADS")}))
 	var camera := Camera2D.new()
 	camera.position = Vector2(0, -200)
 	camera.zoom = Vector2(0.40, 0.40)
@@ -64,7 +64,7 @@ func _ready() -> void:
 	var points := PackedVector2Array()
 	var cols := 50 if requested == 1000 else 100
 	for i in range(requested):
-		points.push_back(Vector2(float(i % cols)*10.0 - cols*5.0 + 5.0, FLOOR_Y - 20.0 - float(i / cols)*10.0))
+		points.push_back(Vector2(float(i % cols)*10.0 - cols*5.0 + 5.0, FLOOR_Y - 20.0 - floorf(float(i) / float(cols))*10.0))
 	fluid.set_points(points)
 	add_child(fluid)
 	initial_count = fluid.get_points().size()

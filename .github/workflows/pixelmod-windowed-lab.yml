@@ -40,7 +40,8 @@ jobs:
           $env:RAYON_NUM_THREADS = "4"
           $godot = $env:GODOT4
           if (-not $godot) { $godot = "godot" }
-          & $godot --headless --path pixelmod_bench --quit-after 600 -- --mode=large mode=large particles=1000 warmup=60 steps=200 smoke=1 2>&1 | Tee-Object smoke.log
+          if ($IsWindows -and $godot -match "^/([a-zA-Z])/(.*)$") { $godot = $Matches[1] + ":/" + $Matches[2] }
+          & $godot --headless --path pixelmod_bench --quit-after 600 -- mode=large particles=1000 warmup=60 steps=200 smoke=1 2>&1 | Tee-Object smoke.log
           if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path smoke.log -Pattern '^BENCH_RESULT ')) { throw 'Godot smoke failed' }
           if (Select-String -Quiet -Path smoke.log -Pattern 'SCRIPT ERROR|BENCH_FAIL|Parse Error|Failed to load') { throw 'Godot script/load error' }
       - uses: actions/upload-artifact@v4
