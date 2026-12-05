@@ -18,6 +18,7 @@ var tile_count := 0
 var static_count := 0
 var initial_count := 0
 var failed := false
+var smoke_body: RigidBody2D
 
 func fail(reason: String) -> void:
 	if failed:
@@ -73,6 +74,7 @@ func _ready() -> void:
 		return
 	if smoke:
 		var body := RigidBody2D.new()
+		smoke_body = body
 		body.position = Vector2(700, FLOOR_Y-180)
 		var shape := CollisionShape2D.new()
 		var rect := RectangleShape2D.new()
@@ -149,8 +151,11 @@ func _physics_process(_dt: float) -> void:
 		var total := 0.0
 		for s in samples:
 			total += s
-		if samples.size() != measured or total <= 0.0:
+		if samples.size() != measured or (not smoke and total <= 0.0):
 			fail("invalid timing samples")
+			return
+		if smoke and (not is_instance_valid(smoke_body) or not smoke_body.position.is_finite() or smoke_body.position.y < FLOOR_Y-175):
+			fail("mixed rigid body did not move under gravity")
 			return
 		print("BENCH_RESULT ", JSON.stringify({"mode":mode,"particles":requested,"authored_tiles":tile_count,"authored_large_shapes":static_count,"warmup":warmup,"steps":measured,"mean_ms":total/samples.size(),"p95_ms":samples[ceili(samples.size()*0.95)-1],"max_escapes":escaped_max,"display":DisplayServer.get_name(),"smoke":smoke,"samples_ms":samples}))
 		get_tree().quit(0)
