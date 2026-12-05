@@ -1,0 +1,11 @@
+config_version=5
+[application]
+config/name="Fluid point API witness"
+run/main_scene="res://point_api.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+[physics]
+2d/physics_engine="Rapier2D"
+2d/default_gravity=0.0
+rapier/fluid/fluid_particle_radius_2d=5.0
+[rendering]
+renderer/rendering_method="gl_compatibility"

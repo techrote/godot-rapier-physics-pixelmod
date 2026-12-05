@@ -184,6 +184,46 @@ impl FluidImpl {
         }
     }
 
+    #[cfg(feature = "dim2")]
+    pub fn edit_particle_vectors(
+        fluid: &mut Fluid,
+        indices: PackedInt32Array,
+        mut values: PackedVectorArray,
+        positions: bool,
+    ) -> bool {
+        // Runtime only. Do not mutate editor/local spawn data, or accept an index
+        // while deferred deletion can change the backend's particle layout.
+        if Engine::singleton().is_editor_hint() || !fluid.to_gd().is_inside_tree() {
+            return false;
+        }
+        if indices.len() != values.len() {
+            return false;
+        }
+        if positions {
+            let transform = fluid.to_gd().get_global_transform();
+            for i in 0..values.len() {
+                values[i] = transform * values[i];
+            }
+        }
+        let rid = fluid.rid;
+        let guard = fluid.base_mut();
+        let edited = RapierPhysicsServer::fluid_edit_particle_vectors(rid, indices, values, positions);
+        drop(guard);
+        edited
+    }
+
+    #[cfg(feature = "dim2")]
+    pub fn get_pending_deletions(fluid: &Fluid) -> i64 {
+        if Engine::singleton().is_editor_hint() || !fluid.to_gd().is_inside_tree() {
+            return -1;
+        }
+        let rid = fluid.rid;
+        let guard = fluid.base();
+        let count = RapierPhysicsServer::fluid_get_pending_deletions(rid);
+        drop(guard);
+        count
+    }
+
     pub fn set_effects(fluid: &mut Fluid, effects: Array<Option<Gd<Resource>>>) {
         fluid.effects = effects;
         let rid = fluid.rid;

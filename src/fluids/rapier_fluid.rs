@@ -115,6 +115,35 @@ impl RapierFluid {
         }
     }
 
+    #[cfg(feature = "dim2")]
+    pub fn edit_particle_vectors(
+        &self,
+        indices: &[i32],
+        values: &[Vector],
+        positions: bool,
+        physics_engine: &mut PhysicsEngine,
+    ) -> bool {
+        if !self.is_valid() {
+            return false;
+        }
+        let converted: Vec<_> = values.iter().copied().map(vector_to_rapier).collect();
+        physics_engine.fluid_edit_particle_vectors(
+            self.space_id,
+            self.fluid_handle,
+            indices,
+            &converted,
+            positions,
+        )
+    }
+
+    #[cfg(feature = "dim2")]
+    pub fn get_pending_deletions(&self, physics_engine: &PhysicsEngine) -> i64 {
+        if !self.is_valid() {
+            return -1;
+        }
+        physics_engine.fluid_get_pending_deletions(self.space_id, self.fluid_handle)
+    }
+
     pub fn delete_points(&mut self, indices: Vec<i32>, physics_engine: &mut PhysicsEngine) {
         physics_engine.fluid_delete_points(self.space_id, self.fluid_handle, indices);
     }

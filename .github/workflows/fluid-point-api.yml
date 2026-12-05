@@ -1,0 +1,44 @@
+name: Fluid2D indexed particle API qualification
+on:
+  push:
+    branches: [api/fluid-particle-edit-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - name: Build and unit-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 test --locked --lib --features single-dim2,parallel,api-4-7 particle_edit_tests
+          cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7
+      - name: Real Godot contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pixelmod_point_api/addons/godot-rapier2d/bin pixelmod_point_api/.godot
+          cp target/release/libgodot_rapier.so pixelmod_point_api/addons/godot-rapier2d/bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so
+          printf '%s\n' res://addons/godot-rapier2d/rapier.gdextension > pixelmod_point_api/.godot/extension_list.cfg
+          "${GODOT4:-godot}" --headless --path pixelmod_point_api --quit-after 600 2>&1 | tee point.log
+          grep -E '^POINT_RESULT assertions=[0-9]+ failures=0$' point.log
+          if grep -E 'POINT_FAIL|SCRIPT ERROR|Parse Error|Failed to load' point.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: point-api-log
+          path: point.log
+  dimensional-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo check --locked --features single-dim3,serde-serialize,parallel,register-docs,api-4-7

@@ -46,7 +46,7 @@ pub struct Fluid2D {
 #[godot_api]
 impl Fluid2D {
     #[func]
-    /// Set the points of the fluid particles.
+    /// Replace the fluid particles. Old particles remain visible until the next simulation step.
     fn set_points(&mut self, points: PackedVectorArray) {
         FluidImpl::set_points(self, points);
         self.to_gd().queue_redraw();
@@ -147,7 +147,7 @@ impl Fluid2D {
     }
 
     #[func]
-    /// Set the points (and velocities) of the fluid particles.
+    /// Replace the fluid particles and velocities. Old particles remain visible until the next simulation step.
     fn set_points_and_velocities(
         &mut self,
         points: PackedVectorArray,
@@ -158,10 +158,34 @@ impl Fluid2D {
     }
 
     #[func]
-    /// Delete the points of the fluid particles.
+    /// Queue particle deletion. Backend indices and count change at the next simulation step.
     fn delete_points(&mut self, indices: PackedInt32Array) {
         FluidImpl::delete_points(self, indices);
         self.to_gd().queue_redraw();
+    }
+
+    #[func]
+    /// Move existing particles in local coordinates without reallocating particle state.
+    /// Returns false for invalid indices, non-finite data, pending deletions, or an inactive fluid.
+    fn set_particle_positions(&mut self, indices: PackedInt32Array, positions: PackedVectorArray) -> bool {
+        let edited = FluidImpl::edit_particle_vectors(self, indices, positions, true);
+        if edited {
+            self.to_gd().queue_redraw();
+        }
+        edited
+    }
+
+    #[func]
+    /// Change existing particle velocities in world coordinates, without changing population.
+    /// Returns false under the same validation rules as set_particle_positions.
+    fn set_particle_velocities(&mut self, indices: PackedInt32Array, velocities: PackedVectorArray) -> bool {
+        FluidImpl::edit_particle_vectors(self, indices, velocities, false)
+    }
+
+    #[func]
+    /// Number of particles queued for deletion; -1 when the node has no live backend fluid.
+    fn get_pending_deletions(&self) -> i64 {
+        FluidImpl::get_pending_deletions(self)
     }
 
     #[func]

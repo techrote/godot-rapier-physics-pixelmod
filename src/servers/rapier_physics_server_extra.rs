@@ -815,6 +815,34 @@ macro_rules! make_rapier_server_godot_impl {
                 }
             }
 
+            #[cfg(feature = "dim2")]
+            pub(crate) fn fluid_edit_particle_vectors(
+                fluid_rid: Rid,
+                indices: PackedInt32Array,
+                values: PackedVectorArray,
+                positions: bool,
+            ) -> bool {
+                let data = physics_data();
+                if let Some(fluid) = data.fluids.get(&fluid_rid) {
+                    return fluid.edit_particle_vectors(
+                        indices.as_slice(),
+                        values.as_slice(),
+                        positions,
+                        &mut data.physics_engine,
+                    );
+                }
+                false
+            }
+
+            #[cfg(feature = "dim2")]
+            pub(crate) fn fluid_get_pending_deletions(fluid_rid: Rid) -> i64 {
+                let data = physics_data();
+                if let Some(fluid) = data.fluids.get(&fluid_rid) {
+                    return fluid.get_pending_deletions(&data.physics_engine);
+                }
+                -1
+            }
+
             #[func]
             /// Delete the points of the fluid particles.
             pub(crate) fn fluid_delete_points(fluid_rid: Rid, indices: PackedInt32Array) {

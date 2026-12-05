@@ -39,6 +39,40 @@ fn salva_vector_to_godot(vec: salva::math::Vector<Real>) -> crate::types::Vector
 fn salva_vector_to_godot(vec: salva::math::Vector<Real>) -> crate::types::Vector {
     crate::types::Vector::new(vec.x, vec.y, vec.z)
 }
+// Keep edits atomic: validate the whole request before changing any vector.
+// Positions, velocities, volumes, accelerations, non-pressure force state and
+// creation times retain their particle indexing. The next step rebuilds Salva's grid.
+#[cfg(feature = "dim2")]
+fn edit_particle_vectors(
+    fluid: &mut Fluid,
+    indices: &[i32],
+    values: &[salva::math::Vector<Real>],
+    positions: bool,
+) -> bool {
+    if indices.len() != values.len() || fluid.num_deleted_particles() != 0 {
+        return false;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (&index, value) in indices.iter().zip(values) {
+        if index < 0
+            || index as usize >= fluid.num_particles()
+            || !seen.insert(index)
+            || !value.iter().all(|component| component.is_finite())
+        {
+            return false;
+        }
+    }
+    let target = if positions {
+        &mut fluid.positions
+    } else {
+        &mut fluid.velocities
+    };
+    for (&index, &value) in indices.iter().zip(values) {
+        target[index as usize] = value;
+    }
+    true
+}
+
 impl PhysicsEngine {
     pub fn fluid_create(
         &mut self,
@@ -137,6 +171,46 @@ impl PhysicsEngine {
             // 2. Add the new particles with zero velocity.
             fluid.add_particles(&points, None);
         }
+    }
+
+    #[cfg(feature = "dim2")]
+    pub fn fluid_edit_particle_vectors(
+        &mut self,
+        world_handle: WorldHandle,
+        fluid_handle: HandleDouble,
+        indices: &[i32],
+        values: &[Vector],
+        positions: bool,
+    ) -> bool {
+        if let Some(world) = self.get_mut_world(world_handle)
+            && let Some(fluid) = world
+                .fluids_pipeline
+                .liquid_world
+                .fluids_mut()
+                .get_mut(handle_to_fluid_handle(fluid_handle))
+        {
+            let converted = point_array_to_salva_vec(values);
+            return edit_particle_vectors(fluid, indices, &converted, positions);
+        }
+        false
+    }
+
+    #[cfg(feature = "dim2")]
+    pub fn fluid_get_pending_deletions(
+        &self,
+        world_handle: WorldHandle,
+        fluid_handle: HandleDouble,
+    ) -> i64 {
+        if let Some(world) = self.get_world(world_handle)
+            && let Some(fluid) = world
+                .fluids_pipeline
+                .liquid_world
+                .fluids()
+                .get(handle_to_fluid_handle(fluid_handle))
+        {
+            return fluid.num_deleted_particles() as i64;
+        }
+        -1
     }
 
     pub fn fluid_delete_points(
@@ -477,5 +551,41 @@ impl PhysicsEngine {
                 .liquid_world
                 .remove_fluid(handle_to_fluid_handle(fluid_handle));
         }
+    }
+}
+
+#[cfg(all(test, feature = "dim2"))]
+mod particle_edit_tests {
+    use super::*;
+    use salva::object::interaction_groups::InteractionGroups;
+    use salva::math::Vector as SalvaVector;
+
+    #[test]
+    fn validated_edits_are_atomic_and_keep_population() {
+        let mut fluid = Fluid::new(
+            vec![SalvaVector::new(0.0, 0.0), SalvaVector::new(10.0, 20.0)],
+            1.0,
+            1.0,
+            InteractionGroups::all(),
+        );
+        let volumes = fluid.volumes.clone();
+        let accelerations = fluid.accelerations.clone();
+        assert!(edit_particle_vectors(&mut fluid, &[1], &[SalvaVector::new(20.0, 30.0)], true));
+        assert!(edit_particle_vectors(&mut fluid, &[0], &[SalvaVector::new(2.0, 3.0)], false));
+        let points = fluid.positions.clone();
+        let velocities = fluid.velocities.clone();
+        for invalid in [vec![0, 9], vec![0, -1], vec![0, 0]] {
+            assert!(!edit_particle_vectors(&mut fluid, &invalid, &[SalvaVector::zeros(); 2], true));
+        }
+        assert!(!edit_particle_vectors(&mut fluid, &[0], &[], true));
+        assert!(!edit_particle_vectors(&mut fluid, &[0], &[SalvaVector::new(Real::NAN, 0.0)], false));
+        fluid.delete_particle_at_next_timestep(1);
+        assert!(!edit_particle_vectors(&mut fluid, &[0], &[SalvaVector::zeros()], true));
+        assert_eq!(fluid.num_particles(), 2);
+        assert_eq!(fluid.num_deleted_particles(), 1);
+        assert_eq!(fluid.positions, points);
+        assert_eq!(fluid.velocities, velocities);
+        assert_eq!(fluid.volumes, volumes);
+        assert_eq!(fluid.accelerations, accelerations);
     }
 }
