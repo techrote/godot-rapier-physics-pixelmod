@@ -1,0 +1,17 @@
+{"os":"Windows","job":145849029683,"display":"headless","expected":4,"failures":0,"mean_profile_ms":0,"observed":{"4":1140},"profile_readings":0,"rigid_y":240.008834838867,"ticks":1200}
+{"os":"Windows","job":145849029683,"display":"headless","expected":1,"failures":0,"mean_profile_ms":0,"observed":{"1":1140},"profile_readings":0,"rigid_y":240.008834838867,"ticks":1200}
+{"os":"Windows","job":145849029683,"display":"headless","expected":2,"failures":0,"mean_profile_ms":0,"observed":{"2":1140},"profile_readings":0,"rigid_y":240.008819580078,"ticks":1200}
+{"os":"Windows","job":145849029683,"display":"headless","expected":4,"failures":0,"mean_profile_ms":0,"observed":{"4":1140},"profile_readings":0,"rigid_y":240.008819580078,"ticks":1200}
+{"os":"Linux","job":145849029913,"display":"headless","expected":4,"failures":0,"mean_profile_ms":0,"observed":{"4":1140},"profile_readings":0,"rigid_y":240.008819580078,"ticks":1200}
+{"os":"Linux","job":145849029913,"display":"headless","expected":1,"failures":0,"mean_profile_ms":0,"observed":{"1":1140},"profile_readings":0,"rigid_y":240.008834838867,"ticks":1200}
+{"os":"Linux","job":145849029913,"display":"headless","expected":2,"failures":0,"mean_profile_ms":0,"observed":{"2":1140},"profile_readings":0,"rigid_y":240.008834838867,"ticks":1200}
+{"os":"Linux","job":145849029913,"display":"headless","expected":4,"failures":0,"mean_profile_ms":0,"observed":{"4":1140},"profile_readings":0,"rigid_y":240.008804321289,"ticks":1200}
+{"os":"Linux","job":145849029913,"display":"X11","expected":1,"failures":0,"mean_profile_ms":2.26781737590278,"observed":{"1":240},"profile_readings":240,"rigid_y":240.008575439453,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":2,"failures":0,"mean_profile_ms":1.73885871708333,"observed":{"2":240},"profile_readings":240,"rigid_y":240.008529663086,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":4,"failures":0,"mean_profile_ms":1.74057086743056,"observed":{"4":240},"profile_readings":240,"rigid_y":240.008514404297,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":4,"failures":0,"mean_profile_ms":1.32318581569444,"observed":{"4":240},"profile_readings":240,"rigid_y":240.008499145508,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":2,"failures":0,"mean_profile_ms":1.668890415,"observed":{"2":240},"profile_readings":240,"rigid_y":240.008483886719,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":1,"failures":0,"mean_profile_ms":2.27636916743056,"observed":{"1":240},"profile_readings":240,"rigid_y":240.008575439453,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":1,"failures":0,"mean_profile_ms":2.27630309506944,"observed":{"1":240},"profile_readings":240,"rigid_y":240.008575439453,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":2,"failures":0,"mean_profile_ms":1.659134673125,"observed":{"2":240},"profile_readings":240,"rigid_y":240.00846862793,"ticks":300}
+{"os":"Linux","job":145849029913,"display":"X11","expected":4,"failures":0,"mean_profile_ms":1.340482291875,"observed":{"4":240},"profile_readings":240,"rigid_y":240.008514404297,"ticks":300}
