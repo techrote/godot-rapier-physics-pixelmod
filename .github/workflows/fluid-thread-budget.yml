@@ -1,0 +1,84 @@
+name: Fluid worker budget and mixed soak
+on:
+  push:
+    branches: [api/fluid-thread-budget-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  budget:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - name: Build profiling witness
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7,profiling
+          if ($LASTEXITCODE -ne 0) { throw "compile failed" }
+      - name: Mixed rigid/fluid soak, four budgets in fresh processes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = 'pixelmod_thread_budget/addons/godot-rapier2d/bin'
+          New-Item -ItemType Directory -Force $bin,pixelmod_thread_budget/.godot,evidence | Out-Null
+          if ($IsWindows) {
+            Copy-Item target/release/godot_rapier.dll "$bin/libgodot_rapier.windows.x86_64-pc-windows-msvc.dll"
+          } else {
+            Copy-Item target/release/libgodot_rapier.so "$bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so"
+          }
+          'res://addons/godot-rapier2d/rapier.gdextension' | Set-Content -Encoding ascii pixelmod_thread_budget/.godot/extension_list.cfg
+          $godot=$env:GODOT4
+          if ($IsWindows -and $godot -match '^/([a-zA-Z])/(.*)$') { $godot=$Matches[1]+':/'+$Matches[2] }
+          # Deliberately disagree with the global pool; actual witness must follow the project budget.
+          $env:RAYON_NUM_THREADS='7'
+          $env:GODOT_RAPIER_NUM_THREADS='4'
+          foreach ($count in 0,1,2,4) {
+            $expected=if ($count -eq 0) {4} else {$count}
+            "[physics]`nrapier/fluid/thread_count=$count" | Set-Content -Encoding ascii pixelmod_thread_budget/override.cfg
+            & $godot --headless --fixed-fps 120 --path pixelmod_thread_budget --quit-after 1600 -- expected=$expected steps=1200 2>&1 | Tee-Object "evidence/soak-$count.log"
+            if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet "evidence/soak-$count.log" -Pattern '^BUDGET_RESULT ')) { throw "soak failed for $count" }
+            if (Select-String -Quiet "evidence/soak-$count.log" -Pattern 'BUDGET_FAIL|SCRIPT ERROR|Parse Error|Failed to load') { throw "runtime failure for $count" }
+          }
+      - name: Actual-window profile comparisons (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GODOT_RAPIER_NUM_THREADS: '4'
+          RAYON_NUM_THREADS: '7'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          lscpu > evidence/machine.txt
+          for repeat in 1 2 3; do
+            if ((repeat%2)); then order="1 2 4"; else order="4 2 1"; fi
+            for count in $order; do
+              printf '[physics]\nrapier/fluid/thread_count=%s\n' "$count" > pixelmod_thread_budget/override.cfg
+              log="evidence/windowed-$count-$repeat.log"
+              timeout 90 xvfb-run -a "$GODOT4" --path pixelmod_thread_budget --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync --max-fps 120 -- expected="$count" steps=300 windowed=1 2>&1 | tee "$log"
+              grep -q '^BUDGET_RESULT ' "$log"
+              if grep -E 'BUDGET_FAIL|SCRIPT ERROR|Parse Error|Failed to load' "$log"; then exit 1; fi
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: worker-budget-${{ matrix.os }}
+          path: evidence/
+  compile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ['single-dim2,api-4-7', 'single-dim3,parallel,api-4-7', 'single-dim3,api-4-7']
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo check --locked --features "${{ matrix.features }}"

@@ -203,6 +203,26 @@ fn shared_thread_pool(thread_count: usize) -> &'static rapier::rayon::ThreadPool
     })
 }
 
+/// One optional dedicated pool across all spaces; created only when a fluid
+/// actually steps. A matching or automatic budget reuses the rigid-body pool.
+#[cfg(feature = "parallel")]
+fn select_fluid_pool(
+    rigid: &'static rapier::rayon::ThreadPool,
+    requested: usize,
+) -> &'static rapier::rayon::ThreadPool {
+    if requested == 0 || requested == rigid.current_num_threads() {
+        return rigid;
+    }
+    static POOL: std::sync::OnceLock<rapier::rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        rapier::rayon::ThreadPoolBuilder::new()
+            .num_threads(requested)
+            .thread_name(|i| format!("rapier-fluid-{i}"))
+            .build()
+            .expect("failed to build the fluid worker pool")
+    })
+}
+
 fn integration_parameters(settings: &SimulationSettings) -> IntegrationParameters {
     let mut integration_parameters = IntegrationParameters {
         length_unit: settings.length_unit,
@@ -233,6 +253,8 @@ pub struct PhysicsWorld {
     pub fluids_pipeline: FluidsPipeline,
     #[cfg(feature = "parallel")]
     pub thread_pool: &'static rapier::rayon::ThreadPool,
+    #[cfg(feature = "parallel")]
+    fluid_thread_count: usize,
 }
 impl PhysicsWorld {
     pub fn new(settings: &WorldSettings) -> PhysicsWorld {
@@ -268,6 +290,8 @@ impl PhysicsWorld {
             ),
             #[cfg(feature = "parallel")]
             thread_pool: shared_thread_pool(settings.thread_count),
+            #[cfg(feature = "parallel")]
+            fluid_thread_count: settings.fluid_thread_count,
         }
     }
 
@@ -344,12 +368,32 @@ impl PhysicsWorld {
         profiler::record_step_counters(&self.physics_pipeline.counters);
         if self.fluids_pipeline.liquid_world.fluids().len() > 0 {
             let _span = profiler::scope(profiler::Span::Fluids);
-            self.fluids_pipeline.step(
-                &liquid_gravity,
-                integration_parameters.dt,
-                &self.physics_objects.collider_set,
-                &mut self.physics_objects.rigid_body_set,
-            );
+            #[cfg(feature = "parallel")]
+            {
+                let pool = select_fluid_pool(self.thread_pool, self.fluid_thread_count);
+                // The closure contains only native state, no Godot objects/callbacks.
+                let fluids = &mut self.fluids_pipeline;
+                let colliders = &self.physics_objects.collider_set;
+                let bodies = &mut self.physics_objects.rigid_body_set;
+                let dt = integration_parameters.dt;
+                pool.install(|| {
+                    profiler::set_gauge(
+                        profiler::Gauge::FluidWorkers,
+                        rapier::rayon::current_num_threads() as u64,
+                    );
+                    fluids.step(&liquid_gravity, dt, colliders, bodies);
+                });
+            }
+            #[cfg(not(feature = "parallel"))]
+            {
+                profiler::set_gauge(profiler::Gauge::FluidWorkers, 1);
+                self.fluids_pipeline.step(
+                    &liquid_gravity,
+                    integration_parameters.dt,
+                    &self.physics_objects.collider_set,
+                    &mut self.physics_objects.rigid_body_set,
+                );
+            }
         }
         {
             let _span = profiler::scope(profiler::Span::ActiveSync);

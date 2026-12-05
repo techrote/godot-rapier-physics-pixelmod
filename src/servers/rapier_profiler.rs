@@ -50,6 +50,8 @@ pub enum Gauge {
     ContactForceColliders,
     /// Callables invoked during flush dispatch — the per-frame count of crossings into Godot.
     FlushCallbacks,
+    /// Actual Rayon pool size observed inside the most recent fluid step.
+    FluidWorkers,
 }
 
 #[cfg(feature = "profiling")]
@@ -99,7 +101,7 @@ mod enabled {
         Span::StepSolver,
         Span::StepCcd,
     ];
-    const GAUGES: [(Gauge, &str); 5] = [
+    const GAUGES: [(Gauge, &str); 6] = [
         (Gauge::ActiveBodies, "rapier/active_bodies"),
         (Gauge::TotalBodies, "rapier/total_bodies"),
         (Gauge::ContactForceEvents, "rapier/contact_force_events"),
@@ -108,6 +110,7 @@ mod enabled {
             "rapier/contact_force_colliders",
         ),
         (Gauge::FlushCallbacks, "rapier/flush_callbacks"),
+        (Gauge::FluidWorkers, "rapier/fluid_workers"),
     ];
 
     struct Accum {

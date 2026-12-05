@@ -112,6 +112,8 @@ const FLUID_SMOOTHING_FACTOR: &str = "physics/rapier/fluid/fluid_smoothing_facto
 const FLUID_BOUNDARY_COEFF: &str = "physics/rapier/fluid/fluid_boundary_coefficient";
 #[cfg(feature = "parallel")]
 const NUM_THREADS: &str = "physics/rapier/solver/num_threads";
+#[cfg(feature = "parallel")]
+const FLUID_THREAD_COUNT: &str = "physics/rapier/fluid/thread_count";
 #[cfg(feature = "dim2")]
 const LENGTH_UNIT: &str = "physics/rapier/solver/length_unit_2d";
 #[cfg(feature = "dim2")]
@@ -364,6 +366,8 @@ impl RapierProjectSettings {
         );
         #[cfg(feature = "parallel")]
         register_setting_ranged(NUM_THREADS, Variant::from(0), "0,256,1,or_greater", true);
+        #[cfg(feature = "parallel")]
+        register_setting_ranged(FLUID_THREAD_COUNT, Variant::from(0), "0,256,1", true);
         register_setting_ranged(
             FLUID_PARTICLE_RADIUS,
             Variant::from(FLUID_PARTICLE_VALUE),
@@ -420,6 +424,20 @@ impl RapierProjectSettings {
 
     pub fn get_solver_num_internal_pgs_iterations() -> i64 {
         RapierProjectSettings::get_setting_int(SOLVER_NUM_INTERNAL_PGS_ITERATIONS).max(1)
+    }
+
+    /// Startup-only budget. Zero shares the existing rigid-body worker pool.
+    /// Explicit counts use a single lazy process-wide fluid pool when different.
+    #[cfg(feature = "parallel")]
+    pub fn get_fluid_thread_count() -> usize {
+        static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *COUNT.get_or_init(|| {
+            ProjectSettings::singleton()
+                .get_setting_with_override(FLUID_THREAD_COUNT)
+                .try_to::<i64>()
+                .unwrap_or(0)
+                .clamp(0, 256) as usize
+        })
     }
 
     pub fn get_fluid_particle_radius() -> Real {
