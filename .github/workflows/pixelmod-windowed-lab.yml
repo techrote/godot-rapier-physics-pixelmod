@@ -1,0 +1,127 @@
+name: Real Godot v0.35.2 evaluation
+on:
+  push:
+    branches: [pixelmod/windowed-lab-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pixelmod-0352-${{ matrix.os }}
+          run-id: 47552131916
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Load exact evaluation binary and exercise mixed rigid/fluid smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $p = Get-Content candidate/provenance.json -Raw | ConvertFrom-Json
+          if ($p.addon_revision -ne 'e28c4acb728e79eedd84bdbf288fd83f2d6cc9b2' -or $p.salva_revision -ne 'bf9d35f009b72812d297782a65563fca4df71c71') { throw 'source mismatch' }
+          if ((Get-FileHash -Algorithm SHA256 "candidate/$($p.binary)").Hash.ToLowerInvariant() -ne $p.sha256) { throw 'hash mismatch' }
+          $bin = "pixelmod_bench/addons/godot-rapier2d/bin"
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          Copy-Item "candidate/$($p.binary)" $bin
+          New-Item -ItemType Directory -Force pixelmod_bench/.godot | Out-Null
+          'res://addons/godot-rapier2d/rapier.gdextension' | Set-Content -Encoding ascii pixelmod_bench/.godot/extension_list.cfg
+          $env:RAYON_NUM_THREADS = "4"
+          $godot = $env:GODOT4
+          if (-not $godot) { $godot = "godot" }
+          & $godot --headless --path pixelmod_bench --quit-after 600 -- --mode=large mode=large particles=1000 warmup=60 steps=200 smoke=1 2>&1 | Tee-Object smoke.log
+          if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Path smoke.log -Pattern '^BENCH_RESULT ')) { throw 'Godot smoke failed' }
+          if (Select-String -Quiet -Path smoke.log -Pattern 'SCRIPT ERROR|BENCH_FAIL|Parse Error|Failed to load') { throw 'Godot script/load error' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-smoke-${{ matrix.os }}
+          path: smoke.log
+  windowed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        particles: [1000, 5000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lab
+      - uses: actions/checkout@v4
+        with:
+          ref: 172c66f5a88bf1164c2b8cf2d775ed889edefd75
+          path: stock
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pixelmod-0352-ubuntu-latest
+          run-id: 47552131916
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Build stock on same toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          cd stock
+          cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7
+      - name: Matched windowed A/B (virtual display, not owner GPU)
+        shell: bash
+        env:
+          RAYON_NUM_THREADS: '4'
+          PARTICLES: ${{ matrix.particles }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          { lscpu; rustc +1.100.1 -Vv; git -C stock rev-parse HEAD; git -C lab rev-parse HEAD; } > evidence/machine.txt
+          python - <<'PY'
+          import json,hashlib,pathlib
+          p=json.loads(pathlib.Path('candidate/provenance.json').read_text(encoding='utf-8-sig'))
+          assert p['addon_revision']=='e28c4acb728e79eedd84bdbf288fd83f2d6cc9b2'
+          assert p['salva_revision']=='bf9d35f009b72812d297782a65563fca4df71c71'
+          assert hashlib.sha256(pathlib.Path('candidate',p['binary']).read_bytes()).hexdigest()==p['sha256']
+          PY
+          sha256sum stock/target/release/libgodot_rapier.so candidate/*.so > evidence/binaries.sha256
+          cp candidate/provenance.json evidence/
+          cp stock/Cargo.lock evidence/stock-Cargo.lock
+          cp candidate/Cargo.lock evidence/candidate-Cargo.lock
+          for variant in stock candidate; do
+            cp -r lab/pixelmod_bench "$variant-project"
+            mkdir -p "$variant-project/addons/godot-rapier2d/bin" "$variant-project/.godot"
+            printf '%s\n' res://addons/godot-rapier2d/rapier.gdextension > "$variant-project/.godot/extension_list.cfg"
+            if [ "$variant" = stock ]; then src=stock/target/release/libgodot_rapier.so; else src=candidate/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so; fi
+            cp "$src" "$variant-project/addons/godot-rapier2d/bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so"
+          done
+          GODOT_BIN="${GODOT4:-godot}"
+          for mode in large tiles excluded; do
+            for repeat in 1 2 3; do
+              if ((repeat%2)); then variants="stock candidate"; else variants="candidate stock"; fi
+              for variant in $variants; do
+                log="evidence/$mode-$repeat-$variant.log"
+                timeout 120 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT_BIN" --path "$variant-project" --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync --max-fps 60 -- mode="$mode" particles="$PARTICLES" warmup=60 steps=200 2>&1 | tee "$log"
+                grep -q '^BENCH_RESULT ' "$log"
+                if grep -E 'SCRIPT ERROR|BENCH_FAIL|Parse Error|Failed to load' "$log"; then exit 1; fi
+              done
+            done
+          done
+          python lab/pixelmod_bench/summarize.py evidence | tee evidence/summary.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windowed-${{ matrix.particles }}
+          path: evidence/

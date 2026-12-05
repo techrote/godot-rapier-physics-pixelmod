@@ -1,0 +1,17 @@
+config_version=5
+[application]
+config/name="Salva boundary evaluation"
+run/main_scene="res://bench.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/vsync/vsync_mode=0
+[physics]
+2d/physics_engine="Rapier2D"
+common/physics_ticks_per_second=60
+rapier/fluid/fluid_particle_radius_2d=5.0
+rapier/fluid/fluid_smoothing_factor=2.0
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
