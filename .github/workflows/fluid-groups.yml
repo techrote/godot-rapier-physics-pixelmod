@@ -1,0 +1,67 @@
+name: Fluid collision group truth tables
+on:
+  push:
+    branches: [api/fluid-groups-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  truth-table:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, candidate]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lab
+      - uses: actions/checkout@v4
+        with:
+          ref: 7bd25b62de20078419f059e6a157df5ded350902
+          path: stock
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - name: Build exact-source test-only observer
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          src=lab
+          if [ "$VARIANT" = stock ]; then src=stock; fi
+          python lab/pixelmod_groups/inject_observer.py "$src/src/servers/rapier_physics_server_extra.rs"
+          (cd "$src" && cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7,test)
+          mkdir -p lab/pixelmod_groups/addons/godot-rapier2d/bin lab/pixelmod_groups/.godot
+          cp "$src/target/release/libgodot_rapier.so" lab/pixelmod_groups/addons/godot-rapier2d/bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so
+          printf '%s\n' res://addons/godot-rapier2d/rapier.gdextension > lab/pixelmod_groups/.godot/extension_list.cfg
+      - name: Actual backend fluid/body and fluid/fluid table
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+          RAYON_NUM_THREADS: '2'
+          GODOT_RAPIER_NUM_THREADS: '2'
+        run: |
+          set -euo pipefail
+          legacy=0
+          if [ "$VARIANT" = stock ]; then legacy=1; fi
+          "$GODOT4" --headless --fixed-fps 120 --path lab/pixelmod_groups --quit-after 1400 -- legacy="$legacy" 2>&1 | tee group.log
+          grep -q '^GROUP_RESULT rows=512 failures=0 ' group.log
+          if grep -E 'GROUP_FAIL|SCRIPT ERROR|Parse Error|Failed to load' group.log; then exit 1; fi
+          grep '^GROUP_ROW,' group.log > truth-table.csv
+          test "$(wc -l < truth-table.csv)" = 512
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: groups-${{ matrix.variant }}
+          path: |
+            group.log
+            truth-table.csv
+  compile-3d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo check --locked --features single-dim3,parallel,api-4-7

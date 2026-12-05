@@ -240,7 +240,12 @@ impl INode2D for Fluid2D {
                     space_rid = space.get_space();
                 }
                 let rid = self.rid;
+                let layer = self.collision_layer;
+                let mask = self.collision_mask;
                 let guard = self.base_mut();
+                // Synchronize initial settings even when the property setters
+                // never ran (default scene values), and on world transitions.
+                RapierPhysicsServer::fluid_set_collision_masks(rid, mask, layer);
                 RapierPhysicsServer::fluid_set_space(rid, space_rid);
                 drop(guard);
                 self.set_points(self.points.clone());

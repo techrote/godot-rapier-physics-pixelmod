@@ -30,7 +30,11 @@ impl RapierFluid {
             points: Vec::new(),
             velocities: Vec::new(),
             accelerations: Vec::new(),
-            interaction_groups: salva::object::interaction_groups::InteractionGroups::all(),
+            // Match the Fluid2D/Fluid3D node's advertised defaults.
+            interaction_groups: salva::object::interaction_groups::InteractionGroups::new(
+                1u32.into(),
+                1u32.into(),
+            ),
         }
     }
 

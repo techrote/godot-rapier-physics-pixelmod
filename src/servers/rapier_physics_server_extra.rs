@@ -741,7 +741,7 @@ macro_rules! make_rapier_server_godot_impl {
                 let physics_data = physics_data();
                 if let Some(fluid) = physics_data.fluids.get_mut(&fluid_rid) {
                     let interaction_groups = fluid.get_interaction_groups();
-                    return interaction_groups.memberships.bits();
+                    return interaction_groups.filter.bits();
                 }
                 0
             }
@@ -752,8 +752,9 @@ macro_rules! make_rapier_server_godot_impl {
                 let physics_data = physics_data();
                 if let Some(fluid) = physics_data.fluids.get_mut(&fluid_rid) {
                     let mut interaction_groups = fluid.get_interaction_groups();
-                    interaction_groups.memberships = mask.into();
-                    interaction_groups.filter = layer.into();
+                    // Match Godot and the collider side: layer=membership, mask=filter.
+                    interaction_groups.memberships = layer.into();
+                    interaction_groups.filter = mask.into();
                     fluid.set_interaction_groups(
                         interaction_groups,
                         &mut physics_data.physics_engine,
@@ -767,7 +768,7 @@ macro_rules! make_rapier_server_godot_impl {
                 let physics_data = physics_data();
                 if let Some(fluid) = physics_data.fluids.get_mut(&fluid_rid) {
                     let interaction_groups = fluid.get_interaction_groups();
-                    return interaction_groups.filter.bits();
+                    return interaction_groups.memberships.bits();
                 }
                 0
             }

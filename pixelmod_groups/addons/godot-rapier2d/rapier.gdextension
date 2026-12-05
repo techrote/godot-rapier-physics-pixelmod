@@ -1,0 +1,5 @@
+[configuration]
+entry_symbol = "rapier_2d_init"
+compatibility_minimum = 4.7
+[libraries]
+linux.x86_64 = "bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so"
