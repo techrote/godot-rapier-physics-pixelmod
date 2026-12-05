@@ -350,6 +350,8 @@ impl PhysicsEngine {
                         memberships: mat.collision_layer.into(),
                         filter: mat.collision_mask.into(),
                     };
+                    #[cfg(feature = "fluid-bench")]
+                    let registration_start = std::time::Instant::now();
                     let boundary_handle = physics_world
                         .fluids_pipeline
                         .liquid_world
@@ -359,6 +361,8 @@ impl PhysicsEngine {
                         collider_handle,
                         ColliderSampling::DynamicContactSampling,
                     );
+                    #[cfg(feature = "fluid-bench")]
+                    eprintln!("FLUID_REGISTER,{}", registration_start.elapsed().as_nanos());
                 }
                 return collider_handle;
             }

@@ -1,0 +1,96 @@
+name: Native fluid and registration windowed A/B
+on:
+  push:
+    branches: [pixelmod/native-bench-001]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        particles: [1000, 5000]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lab
+      - uses: actions/checkout@v4
+        with:
+          ref: 172c66f5a88bf1164c2b8cf2d775ed889edefd75
+          path: stock
+      - uses: appsinacup/setup-godot-action@main
+        with:
+          version: '4.7-stable'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pixelmod-0352-ubuntu-latest
+          run-id: 47552131916
+          github-token: ${{ github.token }}
+          path: original-candidate
+      - name: Instrument both versions identically, verify lock parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence binaries
+          rustup toolchain install 1.100.1 --profile minimal
+          sed -i '/^profiling = \[\]$/a fluid-bench = []' stock/Cargo.toml
+          for f in physics_world.rs collider.rs; do cp "lab/src/rapier_wrapper/$f" "stock/src/rapier_wrapper/$f"; done
+          cp original-candidate/Cargo.lock lab/Cargo.lock
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          a=tomllib.loads(Path('stock/Cargo.lock').read_text())
+          b=tomllib.loads(Path('lab/Cargo.lock').read_text())
+          def packages(lock):
+              return {(p['name'],p['version'],p.get('source'),p.get('checksum')) for p in lock['package']}
+          diff=packages(a)^packages(b)
+          print('LOCK_DELTA', sorted(map(str,diff)))
+          assert diff and all(p[0]=='salva2d' for p in diff), diff
+          PY
+          { lscpu; rustc +1.100.1 -Vv; git -C stock rev-parse HEAD; git -C lab rev-parse HEAD; } | tee evidence/machine.txt
+          cp stock/Cargo.lock evidence/stock-Cargo.lock
+          cp lab/Cargo.lock evidence/candidate-Cargo.lock
+          export CARGO_TARGET_DIR="$PWD/native-target"
+          for v in stock lab; do
+            (cd "$v" && cargo +1.100.1 build --locked --release --features single-dim2,serde-serialize,parallel,register-docs,api-4-7,fluid-bench)
+            cp "$CARGO_TARGET_DIR/release/libgodot_rapier.so" "binaries/$v.so"
+          done
+          sha256sum binaries/* > evidence/binaries.sha256
+          for v in stock candidate; do
+            cp -r lab/pixelmod_bench "$v-project"
+            mkdir -p "$v-project/addons/godot-rapier2d/bin" "$v-project/.godot"
+            printf '%s\n' res://addons/godot-rapier2d/rapier.gdextension > "$v-project/.godot/extension_list.cfg"
+            if [ "$v" = stock ]; then src=binaries/stock.so; else src=binaries/lab.so; fi
+            cp "$src" "$v-project/addons/godot-rapier2d/bin/libgodot_rapier.linux.x86_64-unknown-linux-gnu.so"
+          done
+      - name: Interleaved actual-window runs and exact native samples
+        shell: bash
+        env:
+          RAYON_NUM_THREADS: '4'
+          PARTICLES: ${{ matrix.particles }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          GODOT_BIN="${GODOT4:-godot}"
+          for mode in large tiles excluded many many_excluded; do
+            for repeat in 1 2 3; do
+              if ((repeat%2)); then variants="stock candidate"; else variants="candidate stock"; fi
+              for variant in $variants; do
+                log="evidence/$mode-$repeat-$variant.log"
+                timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT_BIN" --path "$variant-project" --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync --max-fps 60 -- mode="$mode" particles="$PARTICLES" warmup=61 steps=200 > "$log" 2>&1
+                grep -q '^BENCH_RESULT ' "$log"
+                if grep -E 'SCRIPT ERROR|BENCH_FAIL|Parse Error|Failed to load' "$log"; then exit 1; fi
+                grep '^BENCH_START ' "$log"
+              done
+            done
+          done
+          python lab/pixelmod_bench/summarize_native.py evidence | tee evidence/summary.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-windowed-${{ matrix.particles }}
+          path: evidence/

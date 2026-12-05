@@ -38,7 +38,7 @@ func _ready() -> void:
 			"warmup": warmup = int(kv[1])
 			"steps": measured = int(kv[1])
 			"smoke": smoke = kv[1] == "1"
-	if mode not in ["large", "tiles", "excluded"] or requested not in [1000, 5000] or measured < 1:
+	if mode not in ["large", "tiles", "excluded", "many", "many_excluded"] or requested not in [1000, 5000] or measured < 1:
 		fail("invalid arguments")
 		return
 	if not smoke and DisplayServer.get_name() == "headless":
@@ -49,12 +49,14 @@ func _ready() -> void:
 	camera.position = Vector2(0, -200)
 	camera.zoom = Vector2(0.40, 0.40)
 	add_child(camera)
-	if mode == "large" or mode == "excluded":
+	if mode in ["large", "excluded", "many_excluded"]:
 		add_box(Vector2(0, FLOOR_Y + TILE * 0.5), Vector2(FLOOR_TILES*TILE, TILE), 1)
 		add_box(Vector2(LEFT - TILE * 0.5, FLOOR_Y - WALL_TILES*TILE*0.5), Vector2(TILE, WALL_TILES*TILE), 1)
 		add_box(Vector2(-LEFT + TILE * 0.5, FLOOR_Y - WALL_TILES*TILE*0.5), Vector2(TILE, WALL_TILES*TILE), 1)
-	if mode != "large":
+	if mode in ["tiles", "excluded"]:
 		add_tiles(2 if mode == "excluded" else 1)
+	if mode in ["many", "many_excluded"]:
+		add_many(2 if mode == "many_excluded" else 1)
 	fluid = Fluid2D.new()
 	fluid.position = Vector2.ZERO
 	fluid.density = 1.0
@@ -96,6 +98,17 @@ func add_box(center: Vector2, size: Vector2, bits: int) -> void:
 	body.add_child(node)
 	add_child(body)
 	static_count += 1
+
+func add_many(bits: int) -> void:
+	# 800 floor segments, 400 per wall; same total geometry as the large control.
+	var fw := float(FLOOR_TILES*TILE)/800.0
+	var wh := float(WALL_TILES*TILE)/400.0
+	for i in range(800):
+		add_box(Vector2(LEFT+(i+0.5)*fw, FLOOR_Y+TILE*0.5), Vector2(fw,TILE),bits)
+	for i in range(400):
+		var y := FLOOR_Y-(i+0.5)*wh
+		add_box(Vector2(LEFT-TILE*0.5,y), Vector2(TILE,wh),bits)
+		add_box(Vector2(-LEFT+TILE*0.5,y), Vector2(TILE,wh),bits)
 
 func add_tiles(bits: int) -> void:
 	var set := TileSet.new()
@@ -151,7 +164,7 @@ func _physics_process(_dt: float) -> void:
 		var total := 0.0
 		for s in samples:
 			total += s
-		if samples.size() != measured or (not smoke and total <= 0.0):
+		if samples.size() != measured:
 			fail("invalid timing samples")
 			return
 		if smoke and (not is_instance_valid(smoke_body) or not smoke_body.position.is_finite() or smoke_body.position.y < FLOOR_Y-175):

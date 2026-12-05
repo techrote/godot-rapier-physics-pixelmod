@@ -296,12 +296,31 @@ impl PhysicsWorld {
         }
         if self.fluids_pipeline.liquid_world.fluids().len() > 0 {
             let _span = profiler::scope(profiler::Span::Fluids);
+            #[cfg(feature = "fluid-bench")]
+            let start = std::time::Instant::now();
             self.fluids_pipeline.step(
                 &liquid_gravity,
                 integration_parameters.dt,
                 &self.physics_objects.collider_set,
                 &mut self.physics_objects.rigid_body_set,
             );
+            #[cfg(feature = "fluid-bench")]
+            {
+                // Native step timing, with diagnostics strictly after the timer.
+                let elapsed = start.elapsed().as_nanos();
+                let world = &self.fluids_pipeline.liquid_world;
+                let samples: usize = world.boundaries().as_slice().iter().map(|b| b.positions.len()).sum();
+                let particles: usize = world.fluids().as_slice().iter().map(|f| f.num_particles()).sum();
+                eprintln!(
+                    "FLUID_STEP,{},{},{},{},{},{}",
+                    elapsed,
+                    world.boundaries().len(),
+                    samples,
+                    self.physics_objects.collider_set.len(),
+                    particles,
+                    world.counters.cd.ncontacts,
+                );
+            }
         }
         {
             let _span = profiler::scope(profiler::Span::ActiveSync);

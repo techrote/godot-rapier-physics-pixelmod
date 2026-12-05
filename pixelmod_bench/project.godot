@@ -9,7 +9,7 @@ window/size/viewport_height=540
 window/vsync/vsync_mode=0
 [physics]
 2d/physics_engine="Rapier2D"
-common/physics_ticks_per_second=60
+common/physics_ticks_per_second=120
 rapier/fluid/fluid_particle_radius_2d=5.0
 rapier/fluid/fluid_smoothing_factor=2.0
 [rendering]
