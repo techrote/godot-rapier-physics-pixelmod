@@ -1,0 +1,28 @@
+name: Pixelmod main evaluation build
+on:
+  push:
+    branches: [pixelmod/0.36]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pin Rust
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Build pinned Salva evaluation binary
+        shell: pwsh
+        run: ./scripts/build_pixelmod.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixelmod-0361-${{ matrix.os }}
+          path: pixelmod-artifact/
+          if-no-files-found: error

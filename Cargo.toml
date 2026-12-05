@@ -77,3 +77,7 @@ opt-level = 1
 
 [package.metadata.docs.rs]
 license-file = "LICENSE"
+
+# Exact combined Salva 0.11 evaluation source; no behaviour experiments.
+[patch.crates-io]
+salva2d = { git = "https://github.com/techrote/salvaformance", rev = "14feb836d4a2b7bf2e9a471159c01f7dc662b3df" }
